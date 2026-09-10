@@ -185,6 +185,7 @@ Extracts values from data using:
 | **Direct access** | `name` | Top-level field |
 | **Dot notation** | `address.city` | Nested field traversal |
 | **Wildcard** | `items.*.name` | Extract from all array elements |
+| **Numbered** | `image*` | Collect a numbered set of columns into one ordered list |
 
 ```php
 $extractor = app(FieldExtractor::class);
@@ -195,11 +196,14 @@ $data = [
         ['name' => 'A', 'price' => 10],
         ['name' => 'B', 'price' => 20],
     ],
+    'image0' => 'a.jpg',
+    'image1' => 'b.jpg',
 ];
 
-$extractor->extractValue($data, 'user.profile.name');  // 'John'
-$extractor->extractArrayValues($data, 'items.*.name'); // ['A', 'B']
-$extractor->hasField($data, 'user.profile.name');       // true
+$extractor->extractValue($data, 'user.profile.name');    // 'John'
+$extractor->extractArrayValues($data, 'items.*.name');   // ['A', 'B']
+$extractor->extractNumberedValues($data, 'image*');      // ['a.jpg', 'b.jpg']
+$extractor->hasField($data, 'user.profile.name');        // true
 ```
 
 ### `ValueTransformer`
@@ -464,6 +468,33 @@ Extract values from arrays of objects:
 // Extracted value: ['img1.jpg', 'img2.jpg']
 ```
 
+### Numbered Notation
+
+Collect the columns a source spread across a numbered set of them — a gallery
+shipped one column per photo — into one list under a single target:
+
+```php
+// Source data
+['image0' => 'a.jpg', 'image1' => 'b.jpg', 'image2' => '', 'imagecaption' => 'Front']
+
+// Mapping rule: sourceField = 'image*'
+// Extracted value: ['a.jpg', 'b.jpg']
+```
+
+`*` stands for **digits**, and may sit anywhere in the name: `Photo*` reads
+`Photo1 … Photo25`, `Image_*_URL` reads `Image_1_URL … Image_5_URL`, and a dotted
+prefix still addresses a nested object (`photos.image*`).
+
+It matches digits rather than any suffix so that it is usable on a real feed: a
+plain prefix match on `image` would also collect `imagecaption`, `imagecount` and
+`imagemodifieddate`, none of them a photo.
+
+The number orders the list, not the order the row carries its keys in — the two
+agree until a feed reaches `image10`, which arrives between `image1` and `image2`.
+Columns present but empty are dropped, so three photos in a nine-column feed yield
+three values. Case is forgiven; a row carrying none of the columns extracts `null`,
+which is what makes `required` on such a rule mean "at least one was present".
+
 ### Indexed (Header-Based) Rows
 
 For data without keys (e.g., CSV rows), provide headers:
@@ -641,7 +672,7 @@ A single field mapping rule:
 
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `sourceField` | `string` | — | Source field name (supports dot/wildcard notation) |
+| `sourceField` | `string` | — | Source field name (supports dot/wildcard/numbered notation) |
 | `targetField` | `string` | — | Target field name in output |
 | `transformation` | `?string` | `null` | Transformer name to apply; `null` means none |
 | `isRequired` | `bool` | `false` | Throw if source field is missing |
