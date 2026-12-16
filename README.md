@@ -88,6 +88,7 @@ php artisan vendor:publish --tag=data-mapper-config
 src/
 ├── DataMapperService.php          # Main entry point — maps data rows using rules
 ├── DataMapperServiceProvider.php  # Laravel auto-discovery provider
+├── CompositeField.php             # `{A}-{B}` templates over several columns
 ├── FieldExtractor.php             # Dot-notation & wildcard field extraction
 ├── ValueTransformer.php           # Transformer registry & value transformation engine
 │
@@ -186,6 +187,7 @@ Extracts values from data using:
 | **Dot notation** | `address.city` | Nested field traversal |
 | **Wildcard** | `items.*.name` | Extract from all array elements |
 | **Numbered** | `image*` | Collect a numbered set of columns into one ordered list |
+| **Composite** | `{Location}{Stock #}` | Combine several columns into one text value |
 
 ```php
 $extractor = app(FieldExtractor::class);
@@ -494,6 +496,36 @@ agree until a feed reaches `image10`, which arrives between `image1` and `image2
 Columns present but empty are dropped, so three photos in a nine-column feed yield
 three values. Case is forgiven; a row carrying none of the columns extracts `null`,
 which is what makes `required` on such a rule mean "at least one was present".
+
+### Composite Notation
+
+Combine several columns into one text value by writing the source field as a template:
+
+```php
+// Source data
+['Location' => 'W', 'Stock #' => '5485', 'Make' => 'Ford', 'Model' => 'Focus']
+
+// Mapping rule: sourceField = '{Location}{Stock #}'
+// Extracted value: 'W5485'
+
+// Mapping rule: sourceField = '{Make}-{Model}'
+// Extracted value: 'Ford-Focus'
+```
+
+- Each `{name}` is one column, or a dotted path (`{address.city}`), matched the way any
+  other source field is. Its value is trimmed. Wildcards are not read inside braces.
+- The text between two placeholders is a **separator**: it is written only between two
+  values that are both present, so a blank `Make` gives `Focus`, not `-Focus`.
+- Text before the first placeholder or after the last is a fixed prefix or suffix,
+  written when at least one column had a value.
+- When every column is blank the result is `null`, so `defaultValue` applies and
+  `required` means "at least one column had a value".
+- A column holding a list or an object fails the row with an error naming it.
+- A column whose own name is spelled with braces still wins over the template, and a
+  template with an unclosed brace is read as a plain column name.
+
+Value mapping and the transformer run on the combined text. It works for associative
+and indexed rows alike.
 
 ### Indexed (Header-Based) Rows
 

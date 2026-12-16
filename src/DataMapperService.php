@@ -87,8 +87,9 @@ final readonly class DataMapperService implements DataMapperInterface
 
         foreach ($mappingRules as $rule) {
             $sourceIndex = $this->findHeaderIndex($headers, $rule->sourceField);
+            $composite = $sourceIndex === null ? CompositeField::parse($rule->sourceField) : null;
 
-            if ($sourceIndex === null) {
+            if ($sourceIndex === null && $composite === null) {
                 if ($rule->isRequired) {
                     throw new \InvalidArgumentException("Required field '{$rule->sourceField}' not found in headers");
                 }
@@ -96,7 +97,9 @@ final readonly class DataMapperService implements DataMapperInterface
                 continue;
             }
 
-            $value = $row[$sourceIndex] ?? null;
+            $value = $composite === null
+                ? $row[$sourceIndex] ?? null
+                : $composite->compose(fn (string $field): mixed => $row[$this->findHeaderIndex($headers, $field) ?? -1] ?? null);
 
             if ($rule->isRequired && $this->isEmptyValue($value)) {
                 throw new \InvalidArgumentException("Required field '{$rule->sourceField}' is missing or empty");

@@ -167,6 +167,14 @@ final class FieldExtractor
      */
     public function extractValueForMapping(array $data, string $fieldPath): mixed
     {
+        // Handle a template over several columns like "{Location}{Stock #}". A column
+        // whose own name is spelled that way still wins.
+        $composite = CompositeField::parse($fieldPath);
+
+        if ($composite !== null && $this->columnMatcher->matchKey($data, $fieldPath) === null) {
+            return $composite->compose(fn (string $field): mixed => $this->extractValue($data, $field));
+        }
+
         // Handle wildcard notation like "images.*.url"
         if (str_contains($fieldPath, '.*.')) {
             $values = $this->extractArrayValues($data, $fieldPath);
